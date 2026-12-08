@@ -2,34 +2,65 @@
 
 PAIRLOCK paper desk + **Liminal Edge** Kalshi incremental sniper.
 
-## Liminal Edge
+## Quick start (local web instance)
 
-High-probability (0.85–0.98) YES edges with:
+**macOS / Linux**
 
-- Fee-aware net edge + fractional Kelly (`src/lib/kalshi/decision.ts`)
-- Superforecasting aggregation + historical calibration (`superforecast.ts`, `historical-calibration.ts`)
-- Risk state machine with daily loss kill-switch + file persistence (`risk.ts`, `persist.ts`)
-- Live dashboard tab **LIMINAL** (`src/components/LiminalDesk.tsx`)
+```bash
+git clone https://github.com/myaiplug/pairlock.git
+cd pairlock
+chmod +x scripts/install-and-run.sh
+./scripts/install-and-run.sh
+```
+
+**Windows (PowerShell)**
+
+```powershell
+git clone https://github.com/myaiplug/pairlock.git
+cd pairlock
+.\scripts\install-and-run.ps1
+```
+
+Then open http://localhost:3000 → **LIMINAL** tab.
+
+Optional live (demo) trading: put Kalshi demo keys in `.env.local`
+
+```
+KALSHI_ENV=demo
+KALSHI_KEY_ID=...
+KALSHI_PRIVATE_KEY_PEM=-----BEGIN ...
+```
+
+## Liminal Edge stack
+
+| Module | Role |
+|--------|------|
+| `src/lib/kalshi/decision.ts` | Fee-aware net edge + fractional Kelly |
+| `superforecast.ts` | Aggregation + calibrator |
+| `historical-calibration.ts` | Settled markets → reliability map |
+| `risk.ts` + `persist.ts` | Daily loss kill-switch, open risk caps |
+| `auth.ts` + `client.ts` | RSA-PSS / Ed25519 + markets / orderbook / place |
+| `LiminalDesk.tsx` | Live dashboard |
 
 ### API
 
-| Route | Method | Purpose |
-|-------|--------|--------|
-| `/api/kalshi/status` | GET | Risk + calibration + recent decisions |
-| `/api/kalshi/risk` | GET / POST | State; POST `{ action: "kill" \| "reset" }` |
-| `/api/kalshi/calibration` | GET / POST | Read map; POST refreshes from settled Kalshi markets |
+| Route | Purpose |
+|-------|--------|
+| `GET /api/kalshi/status` | Risk + calibration + decisions |
+| `GET/POST /api/kalshi/risk` | Kill / reset day |
+| `GET/POST /api/kalshi/calibration` | Refresh reliability map |
+| `GET /api/kalshi/scan` | Scan open books → decide → risk gate |
 
-Persistence lives in `data/` (gitignored): `risk-state.json`, `calibration-map.json`, `decision-log.json`.
+## Deploy (Vercel)
 
-### Run
+A Vercel project **`pairlock-liminal`** exists on team *MyAiPlug's projects*.
 
-```bash
-npm install
-npm run dev
-```
+Git import failed because the Vercel account cannot see `myaiplug/pairlock` yet. Fix once:
 
-Open the **LIMINAL** tab. Click **Recalibrate** once to build a reliability map from Kalshi historical settled markets (public endpoints, no key required for calibration).
+1. https://vercel.com/account/integrations → connect **GitHub** and grant access to **myaiplug/pairlock**
+2. Vercel → pairlock-liminal → Settings → Git → connect `myaiplug/pairlock`
+3. Deploy; set env `KALSHI_ENV=demo` (+ keys only if you want authenticated calls)
 
-Live order placement + WebSocket orderbook modules are designed next; keys stay out of the paper desk until you enable them via env.
+Or: **Import** the repo from the Vercel dashboard (one-click after GitHub is linked).
 
-Built with care in Louisville, KY.
+Built in Louisville, KY.

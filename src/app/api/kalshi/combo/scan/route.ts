@@ -3,6 +3,7 @@ import { getKalshiClient } from "@/lib/kalshi/client";
 import { estimateLiminalCombo, type ComboLegInput } from "@/lib/kalshi/combo";
 import { getBtcEthReturnCorrelation } from "@/lib/kalshi/combo-market-data";
 import { readJson, writeJson } from "@/lib/kalshi/persist";
+import { loadCalibratorFromDisk } from "@/lib/kalshi/superforecast";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -63,6 +64,7 @@ export async function GET() {
       getBtcEthReturnCorrelation(),
     ]);
     const calibration = await readJson<{ n?: number; overallBrier?: number }>("calibration-map");
+    await loadCalibratorFromDisk();
     const calibrationN = calibration?.n ?? 0;
     const ethByExpiry = new Map(ethLegs.map((leg) => [leg.closeTime, leg]));
     const results = [];

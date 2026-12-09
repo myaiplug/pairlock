@@ -35,10 +35,25 @@ type StatusPayload = {
   ts: number;
 };
 
+type ScanPayload = {
+  auth?: boolean;
+  count?: number;
+  results?: { ticker: string; bestAsk?: number; decision?: { action: string; reason: string } }[];
+  error?: string;
+};
+
+const LOCAL_APIS = [
+  { path: "/api/kalshi/status", label: "Status (risk + cal)" },
+  { path: "/api/kalshi/scan", label: "Scan liminal edges" },
+  { path: "/api/kalshi/risk", label: "Risk state" },
+  { path: "/api/kalshi/calibration", label: "Calibration map" },
+];
+
 export default function LiminalDesk() {
   const [status, setStatus] = useState<StatusPayload | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [scanNote, setScanNote] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -86,9 +101,31 @@ export default function LiminalDesk() {
       const res = await fetch("/api/kalshi/calibration", { method: "POST" });
       const data = await res.json();
       if (!data.ok) setErr(data.error ?? "calibration failed");
+      else setErr(null);
       await refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "calibration failed");
+    }
+    setBusy(false);
+  }
+
+  async function runScan() {
+    setBusy(true);
+    setScanNote(null);
+    try {
+      const res = await fetch("/api/kalshi/scan");
+      const data = (await res.json()) as ScanPayload;
+      if (data.error) {
+        setErr(data.error);
+      } else {
+        setScanNote(
+          `Scan: ${data.count ?? 0} liminal hits · auth=${data.auth ? "on" : "off (paper public)"}`
+        );
+        setErr(null);
+      }
+      await refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "scan failed");
     }
     setBusy(false);
   }
@@ -98,14 +135,17 @@ export default function LiminalDesk() {
 
   return (
     <div className="liminal-desk" style={{ padding: "12px 16px", maxWidth: 1100, margin: "0 auto" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
         <div>
           <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: 1 }}>LIMINAL EDGE</div>
           <div style={{ opacity: 0.6, fontSize: 12 }}>Kalshi incremental sniper · risk + calibration live</div>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" className="hud-btn" disabled={busy} onClick={refresh}>
             Refresh
+          </button>
+          <button type="button" className="hud-btn primary" disabled={busy} onClick={runScan}>
+            Scan Markets
           </button>
           <button type="button" className="hud-btn" disabled={busy} onClick={refreshCalibration}>
             Recalibrate
@@ -113,17 +153,69 @@ export default function LiminalDesk() {
           <button type="button" className="hud-btn" disabled={busy} onClick={resetDay}>
             Reset Day
           </button>
-          <button type="button" className="hud-btn primary" disabled={busy} onClick={kill}>
+          <button type="button" className="hud-btn" disabled={busy} onClick={kill}>
             Kill
           </button>
         </div>
       </div>
 
+      {/* Kalshi account + env links */}
+      <section
+        style={{
+          marginBottom: 16,
+          padding: "12px 14px",
+          border: "1px solid rgba(110,231,168,0.25)",
+          borderRadius: 8,
+          background: "rgba(110,231,168,0.05)",
+          fontSize: 13,
+        }}
+      >
+        <div style={{ fontWeight: 600, marginBottom: 8 }}>Kalshi account</div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 8 }}>
+          <a href="https://demo.kalshi.co/" target="_blank" rel="noreferrer" style={{ color: "#6ee7a8" }}>
+            Demo account (mock funds)
+          </a>
+          <span style={{ opacity: 0.4 }}>|</span>
+          <a href="https://kalshi.com/" target="_blank" rel="noreferrer" style={{ color: "#6ee7a8" }}>
+            Production kalshi.com
+          </a>
+          <span style={{ opacity: 0.4 }}>|</span>
+          <a
+            href="https://docs.kalshi.com/getting_started/api_keys"
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: "#6ee7a8" }}
+          >
+            Create API keys
+          </a>
+          <span style={{ opacity: 0.4 }}>|</span>
+          <a
+            href="https://docs.kalshi.com/getting_started/demo_env"
+            target="_blank"
+            rel="noreferrer"
+            style={{ color: "#6ee7a8" }}
+          >
+            Demo API docs
+          </a>
+        </div>
+        <div style={{ opacity: 0.65, fontSize: 12, lineHeight: 1.5 }}>
+          1) Sign up at demo.kalshi.co → Account → API Keys → download PEM + Key ID.
+          <br />
+          2) Put in <code>.env.local</code>: <code>KALSHI_ENV=demo</code>, <code>KALSHI_KEY_ID=...</code>,{" "}
+          <code>KALSHI_PRIVATE_KEY_PEM=...</code> (use <code>\n</code> for newlines).
+          <br />
+          3) Restart <code>npm run dev</code>. Scan will show <code>auth: true</code> and real demo balance.
+        </div>
+      </section>
+
       {err ? (
         <div style={{ color: "#f66", marginBottom: 12, fontSize: 13 }}>{err}</div>
       ) : null}
+      {scanNote ? (
+        <div style={{ color: "#6ee7a8", marginBottom: 12, fontSize: 13 }}>{scanNote}</div>
+      ) : null}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12, marginBottom: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 20 }}>
         <Card title="Bankroll" value={risk ? `$${risk.currentBankroll.toFixed(2)}` : "—"} sub={risk ? `start $${risk.bankrollStartOfDay.toFixed(2)}` : ""} />
         <Card
           title="P&L Today"
@@ -131,23 +223,34 @@ export default function LiminalDesk() {
           sub={risk ? `${risk.tradesToday} trades · ${risk.dayKey}` : ""}
           danger={!!risk && risk.realizedPnlToday < 0}
         />
-        <Card
-          title="Open Risk"
-          value={risk ? `$${risk.openRiskDollars.toFixed(2)}` : "—"}
-          sub={risk ? `${risk.openPositions.length} positions` : ""}
-        />
-        <Card
-          title="Status"
-          value={risk?.killed ? "KILLED" : "LIVE"}
-          sub={risk?.killReason ?? "limits armed"}
-          danger={!!risk?.killed}
-        />
+        <Card title="Open Risk" value={risk ? `$${risk.openRiskDollars.toFixed(2)}` : "—"} sub={risk ? `${risk.openPositions.length} positions` : ""} />
+        <Card title="Status" value={risk?.killed ? "KILLED" : "LIVE"} sub={risk?.killReason ?? "limits armed"} danger={!!risk?.killed} />
         <Card
           title="Calibration"
           value={cal?.loaded ? `Brier ${(cal.overallBrier ?? 0).toFixed(4)}` : "none"}
           sub={cal?.loaded ? `n=${cal.n}` : "run Recalibrate"}
         />
       </div>
+
+      {/* Local API examples */}
+      <section style={{ marginBottom: 20 }}>
+        <h3 style={{ fontSize: 13, opacity: 0.7, marginBottom: 8 }}>LOCAL API ENDPOINTS</h3>
+        <div style={{ fontSize: 12, fontFamily: "ui-monospace, monospace", lineHeight: 1.7 }}>
+          {LOCAL_APIS.map((a) => (
+            <div key={a.path}>
+              <a href={a.path} target="_blank" rel="noreferrer" style={{ color: "#9ab" }}>
+                GET {a.path}
+              </a>
+              <span style={{ opacity: 0.5 }}> — {a.label}</span>
+            </div>
+          ))}
+          <div style={{ opacity: 0.5, marginTop: 6 }}>
+            POST /api/kalshi/risk {`{ "action": "kill" | "reset" }`}
+            <br />
+            POST /api/kalshi/calibration — rebuild reliability map
+          </div>
+        </div>
+      </section>
 
       <section style={{ marginBottom: 20 }}>
         <h3 style={{ fontSize: 13, opacity: 0.7, marginBottom: 8 }}>OPEN POSITIONS</h3>
@@ -206,7 +309,7 @@ export default function LiminalDesk() {
       <section>
         <h3 style={{ fontSize: 13, opacity: 0.7, marginBottom: 8 }}>RECENT DECISIONS</h3>
         {!status?.recentDecisions?.length ? (
-          <div style={{ opacity: 0.5, fontSize: 13 }}>No decisions logged yet</div>
+          <div style={{ opacity: 0.5, fontSize: 13 }}>No decisions logged yet — hit Scan Markets</div>
         ) : (
           <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, lineHeight: 1.5 }}>
             {status.recentDecisions.map((d, i) => (

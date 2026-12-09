@@ -73,6 +73,12 @@ curl "https://external-api.kalshi.com/trade-api/v2/markets/TICKER/orderbook"
 
 Balance / orders require RSA-PSS or Ed25519 signed headers (see `src/lib/kalshi/auth.ts`).
 
+## Combo Edge (Liminal Edge + Pairlock)
+
+The dashboard includes a read-only BTC/ETH 15-minute combo research panel. It reuses Liminal Edge marginal estimates, matches Kalshi expiries, estimates recent BTC/ETH return correlation from Binance, and reports joint/stressed probabilities. It does **not** yet request RFQs or submit trades. See [Pairlock Combo Edge integration](docs/PAIRLOCK_COMBO_EDGE.md).
+
+API: `GET /api/kalshi/combo/scan`
+
 ## Other prediction market APIs
 
 | Venue | Best for | Read API | Trade |

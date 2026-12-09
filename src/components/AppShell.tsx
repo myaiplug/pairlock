@@ -2,6 +2,7 @@
 
 import ThemeToggle from "./ThemeToggle";
 import LiminalDesk from "./LiminalDesk";
+import ComboDesk from "./ComboDesk";
 
 export default function AppShell() {
   return (
@@ -22,6 +23,7 @@ export default function AppShell() {
       </header>
       <main className="stage">
         <LiminalDesk />
+        <ComboDesk />
       </main>
       <footer className="foot desk-foot">
         PAIRLOCK · liminal edge · built in Louisville, KY

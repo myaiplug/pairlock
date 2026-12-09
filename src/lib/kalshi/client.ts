@@ -1,4 +1,4 @@
-import { KalshiAuth } from "./auth";
+import { KalshiAuth, normalizePem } from "./auth";
 import { randomUUID } from "crypto";
 
 export type Env = "demo" | "production";
@@ -12,17 +12,33 @@ export class KalshiClient {
   private auth: KalshiAuth | null;
   private base: string;
   private env: Env;
+  private authError: string | null = null;
 
   constructor(opts?: { keyId?: string; pem?: string; env?: Env }) {
     this.env = opts?.env ?? ((process.env.KALSHI_ENV as Env) || "demo");
     this.base = BASES[this.env];
-    const keyId = opts?.keyId ?? process.env.KALSHI_KEY_ID;
-    const pem = opts?.pem ?? process.env.KALSHI_PRIVATE_KEY_PEM;
-    this.auth = keyId && pem ? new KalshiAuth(keyId, pem.replace(/\\n/g, "\n")) : null;
+    const keyId = (opts?.keyId ?? process.env.KALSHI_KEY_ID)?.trim();
+    const pemRaw = opts?.pem ?? process.env.KALSHI_PRIVATE_KEY_PEM;
+
+    if (keyId && pemRaw) {
+      try {
+        this.auth = new KalshiAuth(keyId, normalizePem(pemRaw));
+      } catch (e) {
+        this.auth = null;
+        this.authError = e instanceof Error ? e.message : String(e);
+        console.error("[kalshi] auth init failed:", this.authError);
+      }
+    } else {
+      this.auth = null;
+    }
   }
 
   get hasAuth() {
     return !!this.auth;
+  }
+
+  get authInitError() {
+    return this.authError;
   }
 
   private async req<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -60,7 +76,6 @@ export class KalshiClient {
     return this.req<{ orderbook?: any; orderbook_fp?: any }>("GET", `/markets/${ticker}/orderbook`);
   }
 
-  /** Best YES ask = 1 - best NO bid (binary book). */
   async bestYesAsk(ticker: string): Promise<number | null> {
     const data = await this.getOrderbook(ticker);
     const book = data.orderbook_fp ?? data.orderbook ?? data;
@@ -88,7 +103,12 @@ export class KalshiClient {
     price: string;
     client_order_id?: string;
   }) {
-    if (!this.auth) throw new Error("Kalshi keys not configured – set KALSHI_KEY_ID and KALSHI_PRIVATE_KEY_PEM");
+    if (!this.auth) {
+      throw new Error(
+        this.authError ??
+          "Kalshi keys not configured – set KALSHI_KEY_ID and KALSHI_PRIVATE_KEY_PEM"
+      );
+    }
     const side = opts.side === "bid" ? "yes" : opts.side === "ask" ? "no" : opts.side;
     return this.req("POST", "/portfolio/orders", {
       ticker: opts.ticker,

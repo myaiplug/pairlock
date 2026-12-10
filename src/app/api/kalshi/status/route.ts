@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getRiskManager } from "@/lib/kalshi/risk";
+import { getKalshiClient } from "@/lib/kalshi/client";
 import { readJson } from "@/lib/kalshi/persist";
 
 export const dynamic = "force-dynamic";
@@ -28,8 +29,14 @@ export async function GET() {
   }>("calibration-map");
 
   const decisions = (await readJson<DecisionLog[]>("decision-log")) ?? [];
+  const client = getKalshiClient();
 
   return NextResponse.json({
+    mode: "PAPER_ONLY",
+    kalshi: {
+      authenticated: client.hasAuth,
+      environment: process.env.KALSHI_ENV ?? "demo",
+    },
     risk: risk.getState(),
     calibration: calibration
       ? {

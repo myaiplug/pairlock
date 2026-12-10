@@ -88,6 +88,12 @@ export class KalshiClient {
     price: string;
     client_order_id?: string;
   }) {
+    if (process.env.KALSHI_LIVE_TRADING_ENABLED !== "true") {
+      throw new Error("Live order submission is disabled. Set KALSHI_LIVE_TRADING_ENABLED=true only after a separate, reviewed live-trading release.");
+    }
+    if (this.env !== "production") {
+      throw new Error("Live order submission requires KALSHI_ENV=production.");
+    }
     if (!this.auth) throw new Error("Kalshi keys not configured – set KALSHI_KEY_ID and KALSHI_PRIVATE_KEY_PEM");
     const side = opts.side === "bid" ? "yes" : opts.side === "ask" ? "no" : opts.side;
     return this.req("POST", "/portfolio/orders", {

@@ -11,6 +11,7 @@ import { getRiskManager } from "@/lib/kalshi/risk";
 import { logDecision } from "@/lib/kalshi/log-decision";
 import { getPlatformState, canPlaceLiveOrder } from "@/lib/platform/mode";
 import { enqueueApproval } from "@/lib/platform/approvals";
+import { entrySizeId, cashOutId, formatTag, type CashOutTag } from "@/lib/platform/cashout";
 import { readJson, writeJson } from "@/lib/kalshi/persist";
 
 export type SniperHit = {
@@ -20,10 +21,12 @@ export type SniperHit = {
   estP: number;
   netEdge: number;
   fee: number;
-  action: "TAKE" | "WATCH" | "SKIP";
+  action: "TAKE" | "WATCH" | "SKIP" | "CASH_OUT";
   contracts: number;
   reason: string;
   approvalId?: string;
+  /** CSH / MXO / SCL / HLD identifier */
+  tag: CashOutTag;
 };
 
 export type SniperReport = {
@@ -33,6 +36,7 @@ export type SniperReport = {
   liveArmed: boolean;
   scanned: number;
   hits: SniperHit[];
+  cashOuts: SniperHit[];
   summary: string;
 };
 
@@ -97,8 +101,48 @@ export async function runSniper(opts?: {
 
   const { markets } = await client.getMarkets({ status: "open", limit });
   const hits: SniperHit[] = [];
+  const cashOuts: SniperHit[] = [];
   let scanned = 0;
 
+  // --- Exit pass: open positions → CASH_OUT / HOLD ---
+  for (const pos of risk.getState().openPositions) {
+    let bestBid: number | null = null;
+    try {
+      bestBid = await client.bestYesBid(pos.ticker);
+    } catch {
+      continue;
+    }
+    if (bestBid == null) continue;
+    const tag = cashOutId({
+      entryPrice: pos.entryPrice,
+      bestBid,
+      contracts: pos.contracts,
+    });
+    if (tag.id === "CASH_OUT") {
+      cashOuts.push({
+        ticker: pos.ticker,
+        title: pos.ticker,
+        bestAsk: bestBid,
+        estP: bestBid,
+        netEdge: tag.lockedEdge ?? 0,
+        fee: kalshiFee(bestBid),
+        action: "CASH_OUT",
+        contracts: pos.contracts,
+        reason: tag.reason,
+        tag,
+      });
+      await logDecision({
+        ticker: pos.ticker,
+        action: "SKIP",
+        estP: bestBid,
+        bestAsk: bestBid,
+        netEdge: tag.lockedEdge ?? 0,
+        reason: `${formatTag(tag)} ${tag.reason}`,
+      });
+    }
+  }
+
+  // --- Entry pass ---
   for (const m of markets ?? []) {
     const ticker = m.ticker as string;
     const title = (m.title ?? m.subtitle ?? ticker) as string;
@@ -123,6 +167,11 @@ export async function runSniper(opts?: {
     let contracts = 0;
     let reason = decision.reason;
     let approvalId: string | undefined;
+    let tag = entrySizeId({
+      suggestedContracts: 0,
+      maxAllowedContracts: 0,
+      netEdge: decision.netEdge,
+    });
 
     if (decision.action === "YES" && decision.netEdge >= minNet) {
       const check = risk.check({
@@ -135,7 +184,12 @@ export async function runSniper(opts?: {
       if (check.allowed) {
         action = "TAKE";
         contracts = check.maxContracts;
-        reason = check.reason;
+        tag = entrySizeId({
+          suggestedContracts: contracts,
+          maxAllowedContracts: check.maxContracts,
+          netEdge: decision.netEdge,
+        });
+        reason = `${formatTag(tag)} ${check.reason}`;
 
         await logDecision({
           ticker,
@@ -146,7 +200,6 @@ export async function runSniper(opts?: {
           reason: `[${platform.mode}] ${reason}`,
         });
 
-        // Paper path: log only. Live path: queue for approval, never auto-place.
         const liveGate = canPlaceLiveOrder(platform, false);
         if (platform.mode === "live" && enqueue) {
           const ap = await enqueueApproval({
@@ -161,7 +214,7 @@ export async function runSniper(opts?: {
             source: "sniper",
           });
           approvalId = ap.id;
-          reason = `Queued approval ${ap.id}`;
+          reason = `Queued approval ${ap.id} ${formatTag(tag)}`;
         }
       } else {
         action = "WATCH";
@@ -183,6 +236,7 @@ export async function runSniper(opts?: {
         contracts,
         reason,
         approvalId,
+        tag,
       });
     }
   }
@@ -197,10 +251,11 @@ export async function runSniper(opts?: {
     liveArmed: platform.liveArmed,
     scanned,
     hits,
+    cashOuts,
     summary:
-      takes.length > 0
-        ? `${takes.length} TAKE · mode=${platform.mode}${platform.liveArmed ? " · LIVE ARMED (approval still required)" : " · paper/approval only"}`
-        : `No TAKE this cycle · scanned ${scanned} · mode=${platform.mode}`,
+      takes.length || cashOuts.length
+        ? `${takes.length} TAKE · ${cashOuts.length} CASH_OUT · mode=${platform.mode}`
+        : `No TAKE/CASH_OUT · scanned ${scanned} · mode=${platform.mode}`,
   };
 
   const mon = await getMonitorState();

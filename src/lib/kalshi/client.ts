@@ -149,10 +149,10 @@ export class KalshiClient {
     if (!/^[A-Z0-9][A-Z0-9._-]{1,159}$/.test(opts.ticker)) {
       throw new Error("Invalid market ticker.");
     }
-    if (!/^\\d+(?:\\.\\d{1,2})?$/.test(opts.countFp) || Number(opts.countFp) <= 0) {
+    if (!/^\d+(?:\.\d{1,2})?$/.test(opts.countFp) || Number(opts.countFp) <= 0) {
       throw new Error("Contract count must be positive with at most two decimals.");
     }
-    if (!/^0?\\.\\d{1,4}$/.test(opts.priceDollars) || Number(opts.priceDollars) <= 0 || Number(opts.priceDollars) >= 1) {
+    if (!/^0?\.\d{1,4}$/.test(opts.priceDollars) || Number(opts.priceDollars) <= 0 || Number(opts.priceDollars) >= 1) {
       throw new Error("Price must be a dollar value strictly between 0 and 1, with up to four decimals.");
     }
     const notional = Number(opts.countFp) * Number(opts.priceDollars);

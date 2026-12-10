@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - feature/kalshi-combo-integration
+      - feature/pairlock-demo-rfq-workflow
   pull_request:
     branches:
       - main
+      - feature/kalshi-combo-integration
 
 jobs:
   typecheck:

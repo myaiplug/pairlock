@@ -53,6 +53,7 @@ export default function SniperOverlay() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [risk, setRisk] = useState<RiskSnapshot | null>(null);
+  const [kalshiConnection, setKalshiConnection] = useState<{ authenticated: boolean; environment: string } | null>(null);
   const [singles, setSingles] = useState<LiminalRow[]>([]);
   const [combos, setCombos] = useState<ComboRow[]>([]);
   const [scannedAt, setScannedAt] = useState<string | null>(null);
@@ -63,6 +64,7 @@ export default function SniperOverlay() {
       if (!response.ok) throw new Error(`Risk status ${response.status}`);
       const payload = await response.json();
       setRisk(payload.risk ?? null);
+      setKalshiConnection(payload.kalshi ?? null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load risk state");
     }
@@ -145,13 +147,17 @@ export default function SniperOverlay() {
               <div style={{ fontSize: 15, fontWeight: 850, letterSpacing: 1.5 }}>PAIRLOCK / SNIPER</div>
               <div style={{ ...smallLabel, marginTop: 4 }}>Liminal Edge signal overlay · paper mode</div>
             </div>
-            <span style={{ fontSize: 10, borderRadius: 20, padding: "5px 8px", background: "rgba(16,185,129,.12)", color: "#6ee7b7", border: "1px solid rgba(16,185,129,.3)" }}>NO LIVE ORDERS</span>
+            <span style={{ fontSize: 10, borderRadius: 20, padding: "5px 8px", background: "rgba(16,185,129,.12)", color: "#6ee7b7", border: "1px solid rgba(16,185,129,.3)" }}>PAPER ONLY</span>
+          </div>
+
+          <div style={{ fontSize: 11, color: kalshiConnection?.authenticated ? "#6ee7b7" : "#fbbf24", marginTop: 10 }}>
+            Kalshi {kalshiConnection?.authenticated ? "authenticated" : "not connected"} · {kalshiConnection?.environment ?? "demo"} environment · no live order route enabled
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 8, margin: "16px 0" }}>
             <Metric label="Paper bankroll" value={risk?.currentBankroll == null ? "—" : `$${risk.currentBankroll.toFixed(2)}`} />
             <Metric label="Open risk" value={risk?.openRiskDollars == null ? "—" : `$${risk.openRiskDollars.toFixed(2)}`} />
-            <Metric label="Risk state" value={risk?.killed ? "KILLED" : "ARMED"} danger={!!risk?.killed} />
+            <Metric label="Risk state" value={risk?.killed ? "KILLED" : "PAPER"} danger={!!risk?.killed} />
           </div>
 
           <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>

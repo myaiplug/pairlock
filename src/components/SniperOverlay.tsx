@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 type RiskSnapshot = {
   currentBankroll?: number;
@@ -38,14 +39,14 @@ type ComboRow = {
 type ScanPayload = { count?: number; results?: LiminalRow[]; risk?: RiskSnapshot; error?: string };
 type ComboPayload = { count?: number; results?: ComboRow[]; error?: string };
 
-const panel: React.CSSProperties = {
+const panel: CSSProperties = {
   position: "fixed", right: 18, bottom: 18, zIndex: 80, width: "min(560px, calc(100vw - 24px))",
   maxHeight: "min(78vh, 760px)", overflow: "auto", border: "1px solid rgba(125,211,252,.28)",
   borderRadius: 14, background: "rgba(8,12,20,.97)", color: "#e5edf7",
   boxShadow: "0 24px 80px rgba(0,0,0,.55)", backdropFilter: "blur(18px)"
 };
 
-const smallLabel: React.CSSProperties = { color: "#8293a8", fontSize: 10, letterSpacing: 1.4, textTransform: "uppercase" };
+const smallLabel: CSSProperties = { color: "#8293a8", fontSize: 10, letterSpacing: 1.4, textTransform: "uppercase" };
 
 export default function SniperOverlay() {
   const [open, setOpen] = useState(false);
@@ -219,11 +220,11 @@ function Metric({ label, value, danger = false }: { label: string; value: string
   );
 }
 
-function Empty({ children }: { children: React.ReactNode }) {
+function Empty({ children }: { children: ReactNode }) {
   return <div style={{ border: "1px dashed rgba(148,163,184,.2)", borderRadius: 8, padding: 14, color: "#8293a8", fontSize: 11 }}>{children}</div>;
 }
 
-function actionButton(primary: boolean): React.CSSProperties {
+function actionButton(primary: boolean): CSSProperties {
   return {
     flex: 1, borderRadius: 8, padding: "10px 12px", cursor: "pointer", fontSize: 10,
     fontWeight: 800, letterSpacing: 1, border: primary ? "1px solid #38bdf8" : "1px solid rgba(248,113,113,.5)",
@@ -231,7 +232,7 @@ function actionButton(primary: boolean): React.CSSProperties {
   };
 }
 
-const rowStyle: React.CSSProperties = {
+const rowStyle: CSSProperties = {
   border: "1px solid rgba(148,163,184,.14)", borderRadius: 8, padding: 10, marginBottom: 7,
   background: "rgba(255,255,255,.025)"
 };

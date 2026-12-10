@@ -91,6 +91,21 @@ export class KalshiClient {
     return Number((1 - bestNo).toFixed(4));
   }
 
+  /** Best YES bid from yes levels (sell price for a long YES). */
+  async bestYesBid(ticker: string): Promise<number | null> {
+    const data = await this.getOrderbook(ticker);
+    const book = data.orderbook_fp ?? data.orderbook ?? data;
+    const yesLevels: [string, string][] =
+      book.yes_dollars_fp ?? book.yes_dollars ?? book.yes ?? [];
+    if (!yesLevels.length) return null;
+    let best = 0;
+    for (const [p] of yesLevels) {
+      const n = Number(p);
+      if (n > best) best = n;
+    }
+    return best > 0 ? Number(best.toFixed(4)) : null;
+  }
+
   async balance() {
     if (!this.auth) return { balance: 0, portfolio_value: 0 };
     return this.req<{ balance: number; portfolio_value?: number }>("GET", "/portfolio/balance");
@@ -102,6 +117,7 @@ export class KalshiClient {
     count: string | number;
     price: string;
     client_order_id?: string;
+    action?: "buy" | "sell";
   }) {
     if (!this.auth) {
       throw new Error(
@@ -113,7 +129,7 @@ export class KalshiClient {
     return this.req("POST", "/portfolio/orders", {
       ticker: opts.ticker,
       side,
-      action: "buy",
+      action: opts.action ?? "buy",
       count: Number(opts.count),
       type: "limit",
       yes_price: side === "yes" ? Math.round(Number(opts.price) * 100) : undefined,

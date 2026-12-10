@@ -1,45 +1,32 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getRiskManager } from "@/lib/kalshi/risk";
 
 export const dynamic = "force-dynamic";
 
-function sameOriginRequest(req: NextRequest): boolean {
-  const origin = req.headers.get("origin");
-  return !!origin && origin === req.nextUrl.origin;
-}
-
+/**
+ * Fail closed until a durable, exchange-reconciled bankroll source is wired in.
+ * A hard-coded bankroll is not a safe basis for risk limits.
+ */
 export async function GET() {
   const risk = getRiskManager();
-  if (risk.getState().bankrollStartOfDay === 0) {
-    await risk.init(1000);
-  }
-  return NextResponse.json(risk.getState(), {
-    headers: { "Cache-Control": "no-store, max-age=0" },
-  });
-}
-
-export async function POST(req: NextRequest) {
-  if (!sameOriginRequest(req)) {
-    return NextResponse.json({ error: "Same-origin request required" }, { status: 403 });
-  }
-
-  const body = await req.json().catch(() => ({}));
-  const risk = getRiskManager();
-  const action = body.action as string;
-
-  if (action === "kill") {
-    risk.kill("Manual kill from Pairlock dashboard");
-    return NextResponse.json(risk.getState(), {
+  const state = risk.getState();
+  if (state.bankrollStartOfDay <= 0 || state.currentBankroll <= 0) {
+    return NextResponse.json({
+      initialized: false,
+      tradingEnabled: false,
+      error: "Risk engine is not initialized. A verified production account balance and durable shared risk store are required.",
+      state,
+    }, {
+      status: 503,
       headers: { "Cache-Control": "no-store, max-age=0" },
     });
   }
-
-  if (action === "reset") {
-    return NextResponse.json(
-      { error: "Risk reset is disabled until authenticated admin controls are configured." },
-      { status: 403 },
-    );
-  }
-
-  return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  return NextResponse.json({
+    initialized: true,
+    tradingEnabled: false,
+    state,
+    note: "Live order submission remains disabled until the production risk and reconciliation release is approved.",
+  }, {
+    headers: { "Cache-Control": "no-store, max-age=0" },
+  });
 }

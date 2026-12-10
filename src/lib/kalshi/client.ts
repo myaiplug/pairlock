@@ -97,7 +97,7 @@ export class KalshiClient {
   async createRfq(opts: { marketTicker: string; contractsFp: string }) {
     if (!this.auth) throw new Error("Kalshi API credentials are not configured.");
     const contracts = opts.contractsFp.trim();
-    if (!/^\\d+(?:\\.\\d{1,2})?$/.test(contracts) || Number(contracts) <= 0) {
+    if (!/^\d+(?:\.\d{1,2})?$/.test(contracts) || Number(contracts) <= 0) {
       throw new Error("contracts_fp must be a positive decimal with at most two decimal places.");
     }
     return this.req<{ rfq?: { id?: string }; id?: string }>(

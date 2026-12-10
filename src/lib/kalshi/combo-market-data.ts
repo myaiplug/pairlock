@@ -1,42 +1,61 @@
-type BinanceKline = [number, string, string, string, string, string, ...unknown[]];
+type Candle = [number, number, number, number, number, number];
 
-function logReturns(rows: BinanceKline[]): number[] {
-  const closes = rows.map((row) => Number(row[4])).filter((value) => Number.isFinite(value) && value > 0);
-  return closes.slice(1).map((value, index) => Math.log(value / closes[index]));
+function logReturns(rows: Candle[]): Map<number, number> {
+  const ordered = [...rows]
+    .filter((row) => Number.isFinite(row[0]) && Number.isFinite(row[4]) && row[4] > 0)
+    .sort((a, b) => a[0] - b[0]);
+  const returns = new Map<number, number>();
+  for (let i = 1; i < ordered.length; i++) {
+    returns.set(ordered[i][0], Math.log(ordered[i][4] / ordered[i - 1][4]));
+  }
+  return returns;
+}
+
+async function fetchCoinbaseCandles(product: "BTC-USD" | "ETH-USD"): Promise<Candle[]> {
+  const url = new URL(`https://api.exchange.coinbase.com/products/${product}/candles`);
+  url.searchParams.set("granularity", "60");
+  const response = await fetch(url.toString(), {
+    cache: "no-store",
+    headers: { Accept: "application/json", "User-Agent": "Pairlock/1.0" },
+  });
+  if (!response.ok) throw new Error(`Coinbase ${product} candles HTTP ${response.status}`);
+  const rows = (await response.json()) as number[][];
+  return rows
+    .filter((row) => Array.isArray(row) && row.length >= 5)
+    .map((row) => [Number(row[0]), Number(row[1]), Number(row[2]), Number(row[3]), Number(row[4]), Number(row[5] ?? 0)]);
+}
+
+function correlation(x: number[], y: number[]): number {
+  const n = Math.min(x.length, y.length);
+  if (n < 30) throw new Error("Insufficient aligned 1-minute BTC/ETH returns");
+  const a = x.slice(-n);
+  const b = y.slice(-n);
+  const meanA = a.reduce((sum, value) => sum + value, 0) / n;
+  const meanB = b.reduce((sum, value) => sum + value, 0) / n;
+  let covariance = 0;
+  let varianceA = 0;
+  let varianceB = 0;
+  for (let i = 0; i < n; i++) {
+    const da = a[i] - meanA;
+    const db = b[i] - meanB;
+    covariance += da * db;
+    varianceA += da * da;
+    varianceB += db * db;
+  }
+  if (varianceA === 0 || varianceB === 0) throw new Error("Zero variance in 1-minute return sample");
+  return Math.max(-0.95, Math.min(0.95, covariance / Math.sqrt(varianceA * varianceB)));
 }
 
 export async function getBtcEthReturnCorrelation(): Promise<number> {
-  const fetchSeries = async (symbol: string) => {
-    const url = new URL("https://api.binance.com/api/v3/klines");
-    url.searchParams.set("symbol", symbol);
-    url.searchParams.set("interval", "1m");
-    url.searchParams.set("limit", "121");
-    const response = await fetch(url.toString(), { cache: "no-store" });
-    if (!response.ok) throw new Error(`Binance ${symbol} klines HTTP ${response.status}`);
-    return response.json() as Promise<BinanceKline[]>;
-  };
   const [btcRows, ethRows] = await Promise.all([
-    fetchSeries("BTCUSDT"),
-    fetchSeries("ETHUSDT"),
+    fetchCoinbaseCandles("BTC-USD"),
+    fetchCoinbaseCandles("ETH-USD"),
   ]);
   const btc = logReturns(btcRows);
   const eth = logReturns(ethRows);
-  const n = Math.min(btc.length, eth.length);
-  if (n < 30) throw new Error("Insufficient aligned Binance 1-minute returns");
-  const x = btc.slice(-n);
-  const y = eth.slice(-n);
-  const meanX = x.reduce((sum, value) => sum + value, 0) / n;
-  const meanY = y.reduce((sum, value) => sum + value, 0) / n;
-  let covariance = 0;
-  let varianceX = 0;
-  let varianceY = 0;
-  for (let i = 0; i < n; i++) {
-    const dx = x[i] - meanX;
-    const dy = y[i] - meanY;
-    covariance += dx * dy;
-    varianceX += dx * dx;
-    varianceY += dy * dy;
-  }
-  if (varianceX === 0 || varianceY === 0) throw new Error("Zero variance in Binance return sample");
-  return Math.max(-0.95, Math.min(0.95, covariance / Math.sqrt(varianceX * varianceY)));
+  const timestamps = [...btc.keys()].filter((timestamp) => eth.has(timestamp)).sort((a, b) => a - b);
+  return correlation(
+    timestamps.map((timestamp) => btc.get(timestamp)!),
+    timestamps.map((timestamp) => eth.get(timestamp)!),
+  );
 }

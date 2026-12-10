@@ -15,6 +15,8 @@ type RiskState = {
 };
 
 type StatusPayload = {
+  mode?: "PAPER_ONLY" | string;
+  kalshi?: { authenticated?: boolean; environment?: string };
   risk: RiskState;
   calibration: {
     loaded: boolean;
@@ -119,7 +121,7 @@ export default function LiminalDesk() {
         setErr(data.error);
       } else {
         setScanNote(
-          `Scan: ${data.count ?? 0} liminal hits · auth=${data.auth ? "on" : "off (paper public)"}`
+          `Scan: ${data.count ?? 0} liminal hits · auth=${data.auth ? "on" : "off (public market data)"}`
         );
         setErr(null);
       }
@@ -138,7 +140,7 @@ export default function LiminalDesk() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
         <div>
           <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: 1 }}>LIMINAL EDGE</div>
-          <div style={{ opacity: 0.6, fontSize: 12 }}>Kalshi incremental sniper · risk + calibration live</div>
+          <div style={{ opacity: 0.6, fontSize: 12 }}>Kalshi market research · paper mode only</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" className="hud-btn" disabled={busy} onClick={refresh}>
@@ -224,7 +226,7 @@ export default function LiminalDesk() {
           danger={!!risk && risk.realizedPnlToday < 0}
         />
         <Card title="Open Risk" value={risk ? `$${risk.openRiskDollars.toFixed(2)}` : "—"} sub={risk ? `${risk.openPositions.length} positions` : ""} />
-        <Card title="Status" value={risk?.killed ? "KILLED" : "LIVE"} sub={risk?.killReason ?? "limits armed"} danger={!!risk?.killed} />
+        <Card title="Execution" value={risk?.killed ? "KILLED" : "PAPER ONLY"} sub={risk?.killReason ?? (status?.kalshi?.authenticated ? "Kalshi authenticated · no live orders" : "Kalshi credentials not configured")} danger={!!risk?.killed} />
         <Card
           title="Calibration"
           value={cal?.loaded ? `Brier ${(cal.overallBrier ?? 0).toFixed(4)}` : "none"}

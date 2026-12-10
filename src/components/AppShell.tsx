@@ -3,6 +3,7 @@
 import ThemeToggle from "./ThemeToggle";
 import LiminalDesk from "./LiminalDesk";
 import ComboDesk from "./ComboDesk";
+import SniperOverlay from "./SniperOverlay";
 
 export default function AppShell() {
   return (
@@ -25,6 +26,7 @@ export default function AppShell() {
         <LiminalDesk />
         <ComboDesk />
       </main>
+      <SniperOverlay />
       <footer className="foot desk-foot">
         PAIRLOCK · liminal edge · built in Louisville, KY
       </footer>

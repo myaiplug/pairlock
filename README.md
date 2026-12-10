@@ -1,124 +1,48 @@
-# pairlock
+# PAIRLOCK
 
-PAIRLOCK paper desk + **Liminal Edge** Kalshi incremental sniper.
+**Trading intelligence platform** for prediction markets (Kalshi-first).
+
+| Layer | Role |
+|--------|------|
+| **Liminal Edge** | Central assistant — scan, calibrate, risk, decide YES/SKIP |
+| **Sniper** | Autonomous market-monitoring subsystem — cycles, queues TAKEs |
+| **Platform mode** | PAPER by default · LIVE placement **approval-gated** until paper proves the model |
+
+## Safety model
+
+1. Default **PAPER** — decisions logged, no real orders.
+2. **Sniper** can enqueue live candidates only when mode is live.
+3. Human must **Approve** in the queue; `placeLimit` runs only then.
+4. **Arm live** is blocked until `minPaperTradesToArmLive` (default 50) paper outcomes are recorded.
+5. **Disarm** / daily risk kill-switch still apply.
 
 ## Quick start
 
-```powershell
-git clone https://github.com/myaiplug/pairlock.git
-cd pairlock
+```bash
 npm install
 npm run dev
 ```
 
 Open http://localhost:3000
 
-### Link a real Kalshi account (demo first)
-
-1. Create demo account: https://demo.kalshi.co/
-2. Account → API Keys → create key → save **Key ID** + **PEM**
-3. `.env.local`:
+Optional Kalshi keys in `.env.local`:
 
 ```
 KALSHI_ENV=demo
-KALSHI_KEY_ID=your-uuid
-KALSHI_PRIVATE_KEY_PEM=-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----
+KALSHI_KEY_ID=
+KALSHI_PRIVATE_KEY_PEM=
 ```
 
-4. Restart `npm run dev`. Dashboard **Scan Markets** should report `auth=on`.
+## API surface
 
-Production: https://kalshi.com/ + `KALSHI_ENV=production` (separate keys; never mix demo/prod).
-
-Docs: [API keys](https://docs.kalshi.com/getting_started/api_keys) · [Demo env](https://docs.kalshi.com/getting_started/demo_env)
-
-## Local API examples
-
-With the server running:
-
-```bash
-# Risk + calibration + recent decisions
-curl http://localhost:3000/api/kalshi/status
-
-# Liminal scan (public markets; auth optional)
-curl http://localhost:3000/api/kalshi/scan
-
-# Risk state
-curl http://localhost:3000/api/kalshi/risk
-
-# Kill trading for the day
-curl -X POST http://localhost:3000/api/kalshi/risk -H "Content-Type: application/json" -d "{\"action\":\"kill\",\"reason\":\"manual\"}"
-
-# Reset day / clear kill
-curl -X POST http://localhost:3000/api/kalshi/risk -H "Content-Type: application/json" -d "{\"action\":\"reset\"}"
-
-# Rebuild calibration from settled markets
-curl -X POST http://localhost:3000/api/kalshi/calibration
-```
-
-Empty `results: []` on scan means no open YES asks in the 0.85–0.98 band right now (filter is strict by design).
-
-### Kalshi upstream (external)
-
-| Env | REST base |
-|-----|-----------|
-| Demo | `https://external-api.demo.kalshi.co/trade-api/v2` |
-| Prod | `https://external-api.kalshi.com/trade-api/v2` |
-
-Examples (public, no key):
-
-```bash
-curl "https://external-api.kalshi.com/trade-api/v2/markets?status=open&limit=5"
-curl "https://external-api.kalshi.com/trade-api/v2/markets/TICKER/orderbook"
-```
-
-Balance / orders require RSA-PSS or Ed25519 signed headers (see `src/lib/kalshi/auth.ts`).
-
-## Other prediction market APIs
-
-| Venue | Best for | Read API | Trade |
-|-------|----------|----------|--------|
-| **Kalshi** | US regulated, liminal YES edges | Trade API v2 public markets | Key + RSA/Ed25519 |
-| **Polymarket** | Crypto/global volume | Gamma + CLOB public | Wallet + CLOB sign |
-| **Manifold** | Research / play-money bots | `api.manifold.markets/v0` public | API key |
-| **PredictIt** | US politics snapshot | `predictit.org/api/marketdata/all/` read-only | No public trade API |
-
-### Polymarket (public)
-
-```bash
-# Active markets
-curl "https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=5"
-
-# Order book for a token
-curl "https://clob.polymarket.com/book?token_id=TOKEN_ID"
-```
-
-Docs: https://docs.polymarket.com/
-
-### Manifold (public)
-
-```bash
-curl "https://api.manifold.markets/v0/markets?limit=5"
-```
-
-Docs: https://docs.manifold.markets/api
-
-### PredictIt (read-only)
-
-```bash
-curl "https://www.predictit.org/api/marketdata/all/"
-```
-
-Heavy rate limits; not suitable as a primary liminal sniper feed.
-
-## Stack map
-
-| Module | Role |
-|--------|------|
-| `decision.ts` | Fee-aware net edge + fractional Kelly |
-| `superforecast.ts` | Aggregation + calibrator |
-| `historical-calibration.ts` | Settled markets → reliability |
-| `risk.ts` + `persist.ts` | Daily loss kill-switch |
-| `auth.ts` + `client.ts` | Kalshi signing + REST |
-| `LiminalDesk.tsx` | Dashboard + account links |
+| Route | Purpose |
+|-------|--------|
+| `GET/POST /api/platform` | paper/live mode, arm/disarm |
+| `GET/POST /api/sniper` | monitor status, run cycle, start/stop |
+| `GET/POST /api/approvals` | approval queue · approve/reject live |
+| `GET /api/kalshi/scan` | liminal desk scan |
+| `GET/POST /api/kalshi/risk` | risk state machine |
+| `GET/POST /api/kalshi/calibration` | reliability map |
+| `GET /api/kalshi/status` | desk status |
 
 Built in Louisville, KY.

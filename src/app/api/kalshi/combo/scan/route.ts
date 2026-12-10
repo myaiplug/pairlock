@@ -78,10 +78,10 @@ export async function GET() {
     results.sort((a, b) => b.correlationLift - a.correlationLift);
     const payload = {
       scannedAt: new Date().toISOString(),
-      environment: process.env.KALSHI_ENV ?? "demo",
+      environment: getKalshiClient().environment,
       auth: getKalshiClient().hasAuth,
       correlation,
-      correlationSource: "Binance BTCUSDT/ETHUSDT 1-minute log returns, last 120 candles",
+      correlationSource: "Coinbase BTC-USD/ETH-USD 1-minute log returns, last 120 aligned observations",
       calibration: {
         loaded: calibrationN > 0,
         n: calibrationN,
@@ -91,15 +91,17 @@ export async function GET() {
       count: results.length,
       results,
       execution: "PAPER_ONLY_NO_RFQ_REQUESTED",
-      note: "The current Pairlock integration is a probability scanner. It does not have an executable combo RFQ quote, so no net edge or buy decision is produced.",
+      note: "The scan estimates marginal and joint probabilities. An executable combo quote and verified market-specific fee are still required before a net edge can be calculated. No quote is accepted and no order is placed.",
     };
     await writeJson("combo-scan-latest", payload);
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, {
+      headers: { "Cache-Control": "no-store, max-age=0" },
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Combo scan failed";
     return NextResponse.json(
       { error: message, execution: "PAPER_ONLY_NO_ORDERS" },
-      { status: 502 }
+      { status: 502, headers: { "Cache-Control": "no-store, max-age=0" } }
     );
   }
 }

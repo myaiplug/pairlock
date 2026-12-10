@@ -78,8 +78,22 @@ export class RiskManager {
 
   async init(currentBankrollDollars: number) {
     const saved = await readJson<RiskState>(PERSIST_KEY);
-    if (saved && saved.dayKey === todayKey()) {
-      this.state = { ...saved, currentBankroll: currentBankrollDollars };
+    if (saved) {
+      const sameDay = saved.dayKey === todayKey();
+      this.state = {
+        ...saved,
+        bankrollStartOfDay: sameDay ? saved.bankrollStartOfDay : currentBankrollDollars,
+        currentBankroll: currentBankrollDollars,
+        realizedPnlToday: sameDay ? saved.realizedPnlToday : 0,
+        tradesToday: sameDay ? saved.tradesToday : 0,
+        // Never discard open exposure or silently clear a kill switch at day rollover.
+        openPositions: saved.openPositions ?? [],
+        openRiskDollars: saved.openRiskDollars ?? 0,
+        killed: saved.killed,
+        killReason: saved.killReason,
+        dayKey: todayKey(),
+      };
+      await this.save();
       return;
     }
     this.state = {
@@ -141,8 +155,7 @@ export class RiskManager {
       this.state.realizedPnlToday = 0;
       this.state.tradesToday = 0;
       this.state.bankrollStartOfDay = this.state.currentBankroll;
-      this.state.killed = false;
-      this.state.killReason = null;
+      // A kill switch is latched. It requires an explicit, authenticated reset.
     }
 
     if (this.state.killed) {

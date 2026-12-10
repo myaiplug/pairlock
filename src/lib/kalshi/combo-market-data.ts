@@ -29,7 +29,7 @@ async function fetchCoinbaseCandles(product: "BTC-USD" | "ETH-USD"): Promise<Can
 }
 
 function correlation(x: number[], y: number[]): number {
-  const n = Math.min(x.length, y.length);
+  const n = Math.min(120, x.length, y.length);
   if (n < 30) throw new Error("Insufficient aligned 1-minute BTC/ETH returns");
   const a = x.slice(-n);
   const b = y.slice(-n);
@@ -57,8 +57,9 @@ export async function getBtcEthReturnCorrelation(): Promise<number> {
   const btc = logReturns(btcRows);
   const eth = logReturns(ethRows);
   const timestamps = [...btc.keys()].filter((timestamp) => eth.has(timestamp)).sort((a, b) => a - b);
+  const aligned = timestamps.slice(-120);
   return correlation(
-    timestamps.map((timestamp) => btc.get(timestamp)!),
-    timestamps.map((timestamp) => eth.get(timestamp)!),
+    aligned.map((timestamp) => btc.get(timestamp)!),
+    aligned.map((timestamp) => eth.get(timestamp)!),
   );
 }

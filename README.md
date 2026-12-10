@@ -1,6 +1,6 @@
 # pairlock
 
-PAIRLOCK paper desk + **Liminal Edge** Kalshi incremental sniper.
+PAIRLOCK paper desk + **Liminal Edge** Kalshi research and RFQ workstation.
 
 ## Quick start
 
@@ -13,118 +13,76 @@ npm run dev
 
 Open http://localhost:3000
 
-### Link a real Kalshi account (demo first)
+### Link a Kalshi Demo account
 
-1. Create demo account: https://demo.kalshi.co/
-2. Account → API Keys → create key → save **Key ID** + **PEM**
-3. `.env.local`:
+1. Create a demo account: https://demo.kalshi.co/
+2. Account → API Keys → create a key → save the Key ID and PEM.
+3. Add these values to `.env.local`:
 
-```
+```dotenv
 KALSHI_ENV=demo
-KALSHI_KEY_ID=your-uuid
-KALSHI_PRIVATE_KEY_PEM=-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----
+KALSHI_KEY_ID=your-demo-key-id
+KALSHI_PRIVATE_KEY_PEM="-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----"
+KALSHI_RFQ_ENABLED=true
 ```
 
-4. Restart `npm run dev`. Dashboard **Scan Markets** should report `auth=on`.
+4. Restart the app. The market scanner can read public market data without credentials. RFQ creation and quote collection require valid Demo credentials and the explicit `KALSHI_RFQ_ENABLED=true` gate.
 
-Production: https://kalshi.com/ + `KALSHI_ENV=production` (separate keys; never mix demo/prod).
+Never commit `.env.local`, private keys, or API credentials. Do not configure production credentials for the demo RFQ workflow.
 
-Docs: [API keys](https://docs.kalshi.com/getting_started/api_keys) · [Demo env](https://docs.kalshi.com/getting_started/demo_env)
+## Pairlock / Liminal Edge / Sniper integration
 
-## Local API examples
+Pairlock is the dashboard and control surface. Liminal Edge supplies calibrated marginal probability estimates and risk context. The Sniper repository supplies the combo research workflow, including multivariate market creation, RFQ creation, quote collection, simulation, and its SQLite research ledger.
 
-With the server running:
+The current Pairlock branch adds the authenticated Demo RFQ request and quote-read path:
+
+- `GET /api/kalshi/combo/scan`: BTC/ETH probability scan, matching expiries and stressing correlation.
+- `POST /api/kalshi/rfq`: create a Demo RFQ for an existing combo market ticker.
+- `GET /api/kalshi/rfq/:rfqId/quotes`: collect quotes on an RFQ created by the authenticated account.
+
+The RFQ UI requires a manual confirmation checkbox. It creates an RFQ only. It does not create a combo market, submit a quote, accept a quote, confirm a quote, or place an order. Use the Sniper CLI to discover markets and create the multivariate combo market first, then paste its returned market ticker into Pairlock.
+
+### Local API examples
 
 ```bash
-# Risk + calibration + recent decisions
-curl http://localhost:3000/api/kalshi/status
+curl http://localhost:3000/api/kalshi/combo/scan
 
-# Liminal scan (public markets; auth optional)
-curl http://localhost:3000/api/kalshi/scan
+curl -X POST http://localhost:3000/api/kalshi/rfq \
+  -H "Content-Type: application/json" \
+  -d '{"marketTicker":"YOUR_EXISTING_COMBO_TICKER","contractsFp":"1.00"}'
 
-# Risk state
-curl http://localhost:3000/api/kalshi/risk
-
-# Kill trading for the day
-curl -X POST http://localhost:3000/api/kalshi/risk -H "Content-Type: application/json" -d "{\"action\":\"kill\",\"reason\":\"manual\"}"
-
-# Reset day / clear kill
-curl -X POST http://localhost:3000/api/kalshi/risk -H "Content-Type: application/json" -d "{\"action\":\"reset\"}"
-
-# Rebuild calibration from settled markets
-curl -X POST http://localhost:3000/api/kalshi/calibration
+curl http://localhost:3000/api/kalshi/rfq/YOUR_RFQ_UUID/quotes
 ```
 
-Empty `results: []` on scan means no open YES asks in the 0.85–0.98 band right now (filter is strict by design).
+The RFQ endpoint is disabled unless `KALSHI_RFQ_ENABLED=true`, requires authenticated Demo credentials, and rejects production mode. Quote collection is read-only. Live order submission remains independently disabled unless a separate reviewed release changes the existing order gate.
 
-### Kalshi upstream (external)
+## Correlation methodology
 
-| Env | REST base |
-|-----|-----------|
+The current correlation estimator aligns Coinbase BTC-USD and ETH-USD one-minute log returns and uses at most the latest 120 common timestamps. This is a short-horizon sensitivity input, not a stable correlation forecast. The dashboard reports the sample source and does not treat correlation lift as executable edge.
+
+## Model and execution limits
+
+- Marginal probabilities come from the existing Liminal Edge model and historical calibration workflow. They are not independent external forecasts.
+- Calibration below 100 settled observations blocks the model from advancing beyond `CALIBRATION_REQUIRED`.
+- The stress scenario is a sensitivity test, not a statistically validated worst case.
+- An RFQ response is not a fill. Quote price semantics, contract sizing, liquidity, and the market-specific fee schedule must be verified before a net-edge calculation.
+- No RFQ quote is accepted, no quote is confirmed, and no order is placed by this workflow.
+- Existing filesystem-backed research state may be ephemeral on serverless deployments. Do not treat it as a durable ledger.
+
+## Development
+
+```powershell
+npm install
+npx tsc --noEmit
+npm run build
+npm run dev
+```
+
+## Kalshi API environments
+
+| Environment | REST base |
+|---|---|
 | Demo | `https://external-api.demo.kalshi.co/trade-api/v2` |
-| Prod | `https://external-api.kalshi.com/trade-api/v2` |
+| Production | `https://external-api.kalshi.com/trade-api/v2` |
 
-Examples (public, no key):
-
-```bash
-curl "https://external-api.kalshi.com/trade-api/v2/markets?status=open&limit=5"
-curl "https://external-api.kalshi.com/trade-api/v2/markets/TICKER/orderbook"
-```
-
-Balance / orders require RSA-PSS or Ed25519 signed headers (see `src/lib/kalshi/auth.ts`).
-
-## Combo Edge (Liminal Edge + Pairlock)
-
-The dashboard includes a read-only BTC/ETH 15-minute combo research panel. It reuses Liminal Edge marginal estimates, matches Kalshi expiries, estimates recent BTC/ETH return correlation from Binance, and reports joint/stressed probabilities. It does **not** yet request RFQs or submit trades. See [Pairlock Combo Edge integration](docs/PAIRLOCK_COMBO_EDGE.md).
-
-API: `GET /api/kalshi/combo/scan`
-
-## Other prediction market APIs
-
-| Venue | Best for | Read API | Trade |
-|-------|----------|----------|--------|
-| **Kalshi** | US regulated, liminal YES edges | Trade API v2 public markets | Key + RSA/Ed25519 |
-| **Polymarket** | Crypto/global volume | Gamma + CLOB public | Wallet + CLOB sign |
-| **Manifold** | Research / play-money bots | `api.manifold.markets/v0` public | API key |
-| **PredictIt** | US politics snapshot | `predictit.org/api/marketdata/all/` read-only | No public trade API |
-
-### Polymarket (public)
-
-```bash
-# Active markets
-curl "https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=5"
-
-# Order book for a token
-curl "https://clob.polymarket.com/book?token_id=TOKEN_ID"
-```
-
-Docs: https://docs.polymarket.com/
-
-### Manifold (public)
-
-```bash
-curl "https://api.manifold.markets/v0/markets?limit=5"
-```
-
-Docs: https://docs.manifold.markets/api
-
-### PredictIt (read-only)
-
-```bash
-curl "https://www.predictit.org/api/marketdata/all/"
-```
-
-Heavy rate limits; not suitable as a primary liminal sniper feed.
-
-## Stack map
-
-| Module | Role |
-|--------|------|
-| `decision.ts` | Fee-aware net edge + fractional Kelly |
-| `superforecast.ts` | Aggregation + calibrator |
-| `historical-calibration.ts` | Settled markets → reliability |
-| `risk.ts` + `persist.ts` | Daily loss kill-switch |
-| `auth.ts` + `client.ts` | Kalshi signing + REST |
-| `LiminalDesk.tsx` | Dashboard + account links |
-
-Built in Louisville, KY.
+Keep Demo and production API keys separate. Do not switch the research workflow to production without a separate risk, credential, and execution review.

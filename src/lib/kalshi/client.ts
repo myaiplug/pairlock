@@ -126,30 +126,60 @@ export class KalshiClient {
     );
   }
 
+  /**
+   * Submit a single maker-only limit order through Kalshi's current V2 endpoint.
+   * This method is intentionally not exposed by a public API route yet.
+   */
   async placeLimit(opts: {
     ticker: string;
-    side: "yes" | "no" | "bid" | "ask";
-    count: string | number;
-    price: string;
-    client_order_id?: string;
+    side: "bid" | "ask";
+    countFp: string;
+    priceDollars: string;
+    clientOrderId?: string;
   }) {
     if (process.env.KALSHI_LIVE_TRADING_ENABLED !== "true") {
-      throw new Error("Live order submission is disabled. Set KALSHI_LIVE_TRADING_ENABLED=true only after a separate, reviewed live-trading release.");
+      throw new Error("Live order submission is disabled.");
     }
     if (this.env !== "production") {
-      throw new Error("Live order submission requires KALSHI_ENV=production.");
+      throw new Error("Live orders require KALSHI_ENV=production.");
     }
-    if (!this.auth) throw new Error("Kalshi keys not configured. Set KALSHI_KEY_ID and KALSHI_PRIVATE_KEY_PEM.");
-    const side = opts.side === "bid" ? "yes" : opts.side === "ask" ? "no" : opts.side;
-    return this.req("POST", "/portfolio/orders", {
+    if (!this.auth) {
+      throw new Error("Production Kalshi credentials are not configured.");
+    }
+    if (!/^[A-Z0-9][A-Z0-9._-]{1,159}$/.test(opts.ticker)) {
+      throw new Error("Invalid market ticker.");
+    }
+    if (!/^\\d+(?:\\.\\d{1,2})?$/.test(opts.countFp) || Number(opts.countFp) <= 0) {
+      throw new Error("Contract count must be positive with at most two decimals.");
+    }
+    if (!/^0?\\.\\d{1,4}$/.test(opts.priceDollars) || Number(opts.priceDollars) <= 0 || Number(opts.priceDollars) >= 1) {
+      throw new Error("Price must be a dollar value strictly between 0 and 1, with up to four decimals.");
+    }
+    const notional = Number(opts.countFp) * Number(opts.priceDollars);
+    const maxNotional = Number(process.env.KALSHI_MAX_ORDER_NOTIONAL_USD ?? "1.00");
+    if (!Number.isFinite(maxNotional) || maxNotional <= 0 || notional > maxNotional) {
+      throw new Error(`Order notional $ ${notional.toFixed(4)} exceeds configured per-order cap.`);
+    }
+
+    return this.req<{
+      order_id: string;
+      client_order_id?: string;
+      fill_count: string;
+      remaining_count: string;
+      average_fill_price?: string;
+      average_fee_paid?: string;
+      ts_ms: number;
+    }>("POST", "/portfolio/events/orders", {
       ticker: opts.ticker,
-      side,
-      action: "buy",
-      count: Number(opts.count),
-      type: "limit",
-      yes_price: side === "yes" ? Math.round(Number(opts.price) * 100) : undefined,
-      no_price: side === "no" ? Math.round(Number(opts.price) * 100) : undefined,
-      client_order_id: opts.client_order_id ?? randomUUID(),
+      client_order_id: opts.clientOrderId ?? randomUUID(),
+      side: opts.side,
+      count: opts.countFp,
+      price: opts.priceDollars,
+      time_in_force: "good_till_canceled",
+      self_trade_prevention_type: "taker_at_cross",
+      post_only: true,
+      cancel_order_on_pause: true,
+      reduce_only: false,
     });
   }
 }

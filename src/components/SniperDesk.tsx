@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+type Tag = { code?: string; label?: string; id?: string };
+
 type SniperHit = {
   ticker: string;
   title: string;
@@ -12,6 +14,7 @@ type SniperHit = {
   contracts: number;
   reason: string;
   approvalId?: string;
+  tag?: Tag;
 };
 
 type Report = {
@@ -20,6 +23,7 @@ type Report = {
   liveArmed?: boolean;
   scanned?: number;
   hits?: SniperHit[];
+  cashOuts?: SniperHit[];
   error?: string;
 };
 
@@ -122,8 +126,8 @@ export default function SniperDesk() {
       <div style={{ marginBottom: 14 }}>
         <div style={{ fontSize: 18, fontWeight: 700 }}>SNIPER</div>
         <p style={{ margin: "4px 0 0", opacity: 0.7, fontSize: 13 }}>
-          Autonomous market monitor. Finds liminal edges and queues them. Live placement stays
-          approval-gated until paper proves the model.
+          Monitor + identifiers: <strong>MXO</strong> max size, <strong>CSH</strong> cash out,
+          <strong> SCL</strong> scale, <strong>HLD</strong> hold. Live stays approval-gated.
         </p>
       </div>
 
@@ -163,6 +167,22 @@ export default function SniperDesk() {
       ) : null}
 
       <section style={{ marginBottom: 20 }}>
+        <h3 style={{ fontSize: 12, opacity: 0.6, letterSpacing: 0.08 }}>CASH OUT (CSH)</h3>
+        {!report?.cashOuts?.length ? (
+          <div style={{ opacity: 0.5, fontSize: 13 }}>No open positions ready to cash out.</div>
+        ) : (
+          <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 12, lineHeight: 1.55 }}>
+            {report.cashOuts.map((h) => (
+              <div key={"csh-" + h.ticker} style={{ color: "#fc8" }}>
+                [{h.tag?.code ?? "CSH"}] {h.ticker} n={h.contracts} bid={(h.bestAsk * 100).toFixed(0)}¢
+                lock={(h.netEdge * 100).toFixed(1)}¢ — {h.reason}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section style={{ marginBottom: 20 }}>
         <h3 style={{ fontSize: 12, opacity: 0.6, letterSpacing: 0.08 }}>CYCLE HITS</h3>
         {!report?.hits?.length ? (
           <div style={{ opacity: 0.5, fontSize: 13 }}>No hits yet — run a cycle.</div>
@@ -171,8 +191,9 @@ export default function SniperDesk() {
             {report.hits.map((h) => (
               <div key={h.ticker + h.action}>
                 <span style={{ color: h.action === "TAKE" ? "#6ee7a8" : "#aaa" }}>{h.action}</span>{" "}
-                {h.ticker} ask={(h.bestAsk * 100).toFixed(0)}¢ edge={(h.netEdge * 100).toFixed(1)}¢
-                n={h.contracts} — {h.reason}
+                <span style={{ color: "#9cf" }}>[{h.tag?.code ?? "—"}]</span> {h.ticker}{" "}
+                ask={(h.bestAsk * 100).toFixed(0)}¢ edge={(h.netEdge * 100).toFixed(1)}¢ n={h.contracts}{" "}
+                — {h.reason}
               </div>
             ))}
           </div>

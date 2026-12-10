@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   if (!/^[A-Z0-9][A-Z0-9._-]{1,159}$/.test(marketTicker)) {
     return NextResponse.json({ error: "A valid existing Kalshi combo market ticker is required." }, { status: 400 });
   }
-  if (!/^\\d+(?:\\.\\d{1,2})?$/.test(contractsFp) || Number(contractsFp) <= 0) {
+  if (!/^\d+(?:\.\d{1,2})?$/.test(contractsFp) || Number(contractsFp) <= 0) {
     return NextResponse.json({ error: "Contracts must be a positive decimal with at most two decimal places." }, { status: 400 });
   }
 

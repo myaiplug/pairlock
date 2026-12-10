@@ -14,7 +14,11 @@ export class KalshiClient {
   private env: Env;
 
   constructor(opts?: { keyId?: string; pem?: string; env?: Env }) {
-    this.env = opts?.env ?? ((process.env.KALSHI_ENV as Env) || "demo");
+    const configuredEnv = opts?.env ?? process.env.KALSHI_ENV ?? "demo";
+    if (configuredEnv !== "demo" && configuredEnv !== "production") {
+      throw new Error("KALSHI_ENV must be either demo or production.");
+    }
+    this.env = configuredEnv;
     this.base = BASES[this.env];
     const keyId = opts?.keyId ?? process.env.KALSHI_KEY_ID;
     const pem = opts?.pem ?? process.env.KALSHI_PRIVATE_KEY_PEM;
@@ -23,6 +27,10 @@ export class KalshiClient {
 
   get hasAuth() {
     return !!this.auth;
+  }
+
+  get environment(): Env {
+    return this.env;
   }
 
   private async req<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -38,6 +46,7 @@ export class KalshiClient {
       method,
       headers,
       body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
     });
     if (!res.ok) {
       const text = await res.text();
@@ -57,7 +66,7 @@ export class KalshiClient {
   }
 
   async getOrderbook(ticker: string) {
-    return this.req<{ orderbook?: any; orderbook_fp?: any }>("GET", `/markets/${ticker}/orderbook`);
+    return this.req<{ orderbook?: any; orderbook_fp?: any }>("GET", `/markets/${encodeURIComponent(ticker)}/orderbook`);
   }
 
   /** Best YES ask = 1 - best NO bid (binary book). */
@@ -81,6 +90,42 @@ export class KalshiClient {
     return this.req<{ balance: number; portfolio_value?: number }>("GET", "/portfolio/balance");
   }
 
+  /**
+   * Create an RFQ only. This is not an order, quote acceptance, or execution.
+   * The caller must enforce the demo-only release gate before invoking it.
+   */
+  async createRfq(opts: { marketTicker: string; contractsFp: string }) {
+    if (!this.auth) throw new Error("Kalshi API credentials are not configured.");
+    const contracts = opts.contractsFp.trim();
+    if (!/^\\d+(?:\\.\\d{1,2})?$/.test(contracts) || Number(contracts) <= 0) {
+      throw new Error("contracts_fp must be a positive decimal with at most two decimal places.");
+    }
+    return this.req<{ rfq?: { id?: string }; id?: string }>(
+      "POST",
+      "/communications/rfqs",
+      {
+        market_ticker: opts.marketTicker,
+        contracts_fp: contracts,
+        rest_remainder: false,
+        obscure_creator_id: true,
+      },
+    );
+  }
+
+  /** Read quotes only for RFQs created by this authenticated account. */
+  async listQuotes(rfqId: string) {
+    if (!this.auth) throw new Error("Kalshi API credentials are not configured.");
+    const query = new URLSearchParams({
+      rfq_id: rfqId,
+      rfq_user_filter: "self",
+      limit: "100",
+    });
+    return this.req<{ quotes?: any[]; cursor?: string }>(
+      "GET",
+      `/communications/quotes?${query.toString()}`,
+    );
+  }
+
   async placeLimit(opts: {
     ticker: string;
     side: "yes" | "no" | "bid" | "ask";
@@ -94,7 +139,7 @@ export class KalshiClient {
     if (this.env !== "production") {
       throw new Error("Live order submission requires KALSHI_ENV=production.");
     }
-    if (!this.auth) throw new Error("Kalshi keys not configured – set KALSHI_KEY_ID and KALSHI_PRIVATE_KEY_PEM");
+    if (!this.auth) throw new Error("Kalshi keys not configured. Set KALSHI_KEY_ID and KALSHI_PRIVATE_KEY_PEM.");
     const side = opts.side === "bid" ? "yes" : opts.side === "ask" ? "no" : opts.side;
     return this.req("POST", "/portfolio/orders", {
       ticker: opts.ticker,

@@ -22,7 +22,10 @@ async function fetchCoinbaseCandles(product: "BTC-USD" | "ETH-USD"): Promise<Can
   const rows = (await response.json()) as number[][];
   return rows
     .filter((row) => Array.isArray(row) && row.length >= 5)
-    .map((row) => [Number(row[0]), Number(row[1]), Number(row[2]), Number(row[3]), Number(row[4]), Number(row[5] ?? 0)]);
+    .map((row): Candle => [
+      Number(row[0]), Number(row[1]), Number(row[2]), Number(row[3]),
+      Number(row[4]), Number(row[5] ?? 0),
+    ]);
 }
 
 function correlation(x: number[], y: number[]): number {
